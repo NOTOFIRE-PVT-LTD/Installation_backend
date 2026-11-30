@@ -52,6 +52,11 @@ const NUMBER_FIELDS = [
 const DATE_FIELDS = ['installationStartDate', 'installationEndDate', 'dateOfCommissioning', 'dateOfPayment', 'loaDate', 'dateOfCompletionLOA', 'targetDate'];
 const JSON_FIELDS = ['totalUnits', 'loaItems', 'railwayOfficers', 'additionalOfficers', 'notofireContact', 'installerRatings'];
 const SINGLE_DOCUMENT_FIELDS = ['checklistPdf', 'installationInvoiceDoc', 'supplyInvoiceDoc', 'installationPoDoc'];
+const STATION_TEXT_FIELDS = ['name', 'type', 'reasonForDelay', 'remarks'];
+const STATION_NUMBER_FIELDS = ['installationAmount'];
+const STATION_DATE_FIELDS = ['startDate', 'completionDate', 'commissioningDate'];
+const STATION_JSON_FIELDS = ['sse', 'installer', 'supervisor', 'materials', 'location'];
+const TDS_PERCENT = 2;
 
 const { assertProjectAccess, parseJSONField } = require('./project.sanitizeProjectForUser');
 const { fetchProjectById, list } = require('./project.listAndgetByIdAndcreateAndupdate');
