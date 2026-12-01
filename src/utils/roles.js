@@ -122,6 +122,14 @@ function adminAppCeiling(user) {
   return null;
 }
 
+/** User-flow (own-only) is not an app admin — no Users management. */
+function isOwnOnlyAppAccess(stored, appKey) {
+  if (appKey === 'salesTravelRequests') return Boolean(stored.salesTravelRequestsOwnOnly);
+  if (appKey === 'atlantaPayments') return Boolean(stored.atlantaPaymentsOwnOnly);
+  if (appKey === 'quotations') return Boolean(stored.quotationsOwnOnly);
+  return false;
+}
+
 /** App admins get Users when their app set includes `users` (existing + new accounts). */
 function appAdminGetsUsers(user) {
   const stored = permissionFlags(user);
@@ -132,6 +140,7 @@ function appAdminGetsUsers(user) {
       stored[appKey] === true ||
       (appKey === 'attendance' && stored.salespersonTracking === true);
     if (!hasApp) return false;
+    if (isOwnOnlyAppAccess(stored, appKey)) return false;
     if (!ceiling) return true;
     if (ceiling[appKey] === true) return true;
     if (appKey === 'attendance' && ceiling.salespersonTracking === true) return true;
