@@ -19,10 +19,17 @@ function resolvePayflowAccess(req, _res, next) {
   return next();
 }
 
-// Payflow users may read the masters (vendor / company / ... pickers) but never change them.
-function masterWriteGuard(req, _res, next) {
-  if (req.payflowAccess === 'admin' || req.method === 'GET') return next();
-  return next(new ApiError(403, 'You do not have permission to perform this action'));
+const USER_CREATABLE_MASTERS = ['vendors', 'categories', 'subcategories'];
+
+// Payflow users may read all masters and create vendors / categories / subcategories from the request form.
+function buildMasterWriteGuard(resource) {
+  return (req, _res, next) => {
+    if (req.payflowAccess === 'admin' || req.method === 'GET') return next();
+    if (req.payflowAccess === 'user' && req.method === 'POST' && USER_CREATABLE_MASTERS.includes(resource)) {
+      return next();
+    }
+    return next(new ApiError(403, 'You do not have permission to perform this action'));
+  };
 }
 
 router.use(authenticate, resolvePayflowAccess);
@@ -36,7 +43,7 @@ Object.keys(PAYFLOW_RESOURCES).forEach((resource) => {
   const validator = buildValidator(resource);
   const sub = express.Router();
 
-  sub.use(masterWriteGuard);
+  sub.use(buildMasterWriteGuard(resource));
   sub.get('/', validate(validator.list), controller.list);
   sub.get('/:id', validate(validator.idParam), controller.getById);
   sub.post('/', validate(validator.create), controller.create);

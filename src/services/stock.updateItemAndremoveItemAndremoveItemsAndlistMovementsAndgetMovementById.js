@@ -29,6 +29,10 @@ const ITEM_POPULATE = [
 ];
 
 const OTHER_VALUE = '__other__';
+const MOVEMENT_POPULATE = [
+  { path: 'stockItem', select: 'name sku unit categoryName componentName subComponentName' },
+  { path: 'createdBy', select: 'name email' },
+];
 
 const { buildItemName, escapeRegex, parseRemoveDocIds, resolveItemCatalog, uploadDocs } = require('./stock.listCatalogAndcreateCatalog');
 const { getItemById, itemTermCondition, searchTerms } = require('./stock.listItemsAnditemOptionsAndgetItemByIdAndcreateItemAndgetBalances');

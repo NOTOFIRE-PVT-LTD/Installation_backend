@@ -29,7 +29,7 @@ const PAYFLOW_RESOURCES = {
     label: 'Category',
     model: models.PayflowCategory,
     fields: {
-      name: { label: 'Category name', required: true },
+      name: { label: 'Category name', required: true, uppercase: true },
       description: { label: 'Description', required: false },
     },
     unique: ['name'],
@@ -39,7 +39,7 @@ const PAYFLOW_RESOURCES = {
     label: 'Subcategory',
     model: models.PayflowSubcategory,
     fields: {
-      name: { label: 'Subcategory name', required: true },
+      name: { label: 'Subcategory name', required: true, uppercase: true },
       description: { label: 'Description', required: false },
     },
     unique: ['name'],

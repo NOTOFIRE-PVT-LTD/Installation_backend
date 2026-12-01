@@ -50,6 +50,12 @@ const APPROVAL_POPULATE = [
   { path: 'requestedBy', select: 'name email' },
   { path: 'reviewedBy', select: 'name email' },
 ];
+const EXPENSE_POPULATE = [
+  { path: 'salesperson', select: 'name email' },
+  { path: 'reviewedBy', select: 'name email' },
+  { path: 'dailyVisitDay' },
+  { path: 'items.visit', populate: { path: 'customer', select: 'companyName city' } },
+];
 
 const { coveringDateFilter, decorate, list } = require('./visit.listAndtodayPlanAndgetByIdAndgeofenceMeters');
 

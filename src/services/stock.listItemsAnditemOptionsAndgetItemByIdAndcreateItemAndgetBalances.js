@@ -29,6 +29,8 @@ const ITEM_POPULATE = [
 ];
 
 const OTHER_VALUE = '__other__';
+const { SUPPLIER_IN, ISSUE_OUT, UTILIZE, RETURN_IN } = STOCK_MOVEMENT_TYPES;
+const ITEM_SEARCH_FIELDS = ['name', 'sku', 'categoryName', 'componentName', 'subComponentName', 'itemType', 'unit', 'salesOrder', 'description'];
 
 const { buildItemName, qty, resolveItemCatalog, uploadDocs } = require('./stock.listCatalogAndcreateCatalog');
 

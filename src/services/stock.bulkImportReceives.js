@@ -29,6 +29,7 @@ const ITEM_POPULATE = [
 ];
 
 const OTHER_VALUE = '__other__';
+const { SUPPLIER_IN } = STOCK_MOVEMENT_TYPES;
 
 const { qty } = require('./stock.listCatalogAndcreateCatalog');
 const { createMovement } = require('./stock.createMovementAndupdateMovement');
