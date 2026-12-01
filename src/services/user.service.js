@@ -23,6 +23,7 @@ const {
 
 const { buildUserFilter } = require('./userFilter.service');
 const { canImpersonateUsers } = require('../utils/portalAccess');
+const { stageEmailChange, syncPnlUserProfile } = require('./userEmailChange.service');
 const ALLOWED_SORT_FIELDS = ['name', 'email', 'role', 'status', 'createdAt'];
 
 async function list(query, actor) {
@@ -179,7 +180,8 @@ async function create(data, file, actor) {
   return getById(user._id);
 }
 
-async function update(id, data, file, actorId) {
+async function update(id, data, file, actor) {
+  const actorId = actor?._id || actor;
   const user = await userRepository.findById(id);
   if (!user) throw new ApiError(404, 'User not found');
   if (isLockedSuperAdmin(user) && data.adminType && data.adminType !== ADMIN_TYPES.SUPER_ADMIN) {
@@ -187,6 +189,7 @@ async function update(id, data, file, actorId) {
   }
 
   const updates = { updatedBy: actorId };
+  const emailChange = await stageEmailChange({ user, id, data, actor, updates });
   ['name', 'adminType', 'jobRole', 'gender'].forEach((field) => {
     if (data[field] !== undefined) updates[field] = data[field];
   });
@@ -237,23 +240,8 @@ async function update(id, data, file, actorId) {
   }
 
   await userRepository.updateById(id, updates);
-  if (user.email && (updates.mobileNumber || updates.name)) {
-    try {
-      const { getPool } = require('../utils/pnlPasswordFallback');
-      const db = getPool();
-      if (db) {
-        const cleanPhone = updates.mobileNumber ? String(updates.mobileNumber).replace(/\D/g, '').slice(-10) : '';
-        await db.query(
-          `UPDATE "User"
-           SET phone = COALESCE(NULLIF($1, ''), phone),
-               name = COALESCE(NULLIF($2, ''), name)
-           WHERE lower(email) = $3`,
-          [cleanPhone, updates.name || '', String(user.email).toLowerCase().trim()]
-        );
-      }
-    } catch (syncErr) {
-      console.warn('[user.service] pnl sync error:', syncErr.message);
-    }
+  if (emailChange || updates.mobileNumber !== undefined || updates.name !== undefined) {
+    await syncPnlUserProfile(user, updates, emailChange);
   }
   return getById(id);
 }

@@ -31,7 +31,7 @@ const create = asyncHandler(async (req, res) => {
 });
 
 const update = asyncHandler(async (req, res) => {
-  const user = await userService.update(req.params.id, req.body, req.file, req.user._id);
+  const user = await userService.update(req.params.id, req.body, req.file, req.user);
   sendSuccess(res, { message: 'User updated', data: user });
 });
 
