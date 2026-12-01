@@ -9,22 +9,29 @@ const PLATFORM_OWNER_EMAILS = [
 
 // One app = one permission set. Do not cross-grant installation dashboard into
 // complaints/attendance admins — that mixed apps in the sidebar and landing path.
+// `users` on every manage-able app so app admins get /{app}/users + users API.
 const APP_PERMISSION_SETS = {
   complaints: ['complaints', 'users'],
-  attendance: ['attendance', 'salespersonTracking', 'customers', 'contractorAttendance'],
-  contractorAttendance: ['contractorAttendance'],
-  projects: ['projects', 'reports', 'cadDrawing', 'claimApprovals', 'dashboard'],
-  tenders: ['tenders', 'tenderWhatsappAlerts', 'dashboard'],
-  billing: ['billing', 'quotations', 'proformaInvoices', 'deliveryChallans'],
-  financialDocuments: ['financialDocuments'],
-  inspections: ['inspections'],
-  accounts: ['accounts', 'bgWhatsappAlerts'],
-  atlantaPayments: ['atlantaPayments'],
-  shipping: ['shipping'],
-  importControl: ['importControl'],
-  payflow: ['payflow', 'payflowUser'],
-  payflowUser: ['payflowUser'],
-  salesTravelRequests: ['salesTravelRequests'],
+  attendance: [
+    'attendance',
+    'salespersonTracking',
+    'customers',
+    'contractorAttendance',
+    'users',
+  ],
+  contractorAttendance: ['contractorAttendance', 'users'],
+  projects: ['projects', 'reports', 'cadDrawing', 'claimApprovals', 'dashboard', 'users'],
+  tenders: ['tenders', 'tenderWhatsappAlerts', 'dashboard', 'users'],
+  billing: ['billing', 'quotations', 'proformaInvoices', 'deliveryChallans', 'users'],
+  financialDocuments: ['financialDocuments', 'users'],
+  inspections: ['inspections', 'users'],
+  accounts: ['accounts', 'bgWhatsappAlerts', 'users'],
+  atlantaPayments: ['atlantaPayments', 'users'],
+  shipping: ['shipping', 'users'],
+  importControl: ['importControl', 'users'],
+  payflow: ['payflow', 'payflowUser', 'users'],
+  payflowUser: ['payflowUser', 'users'],
+  salesTravelRequests: ['salesTravelRequests', 'users'],
 };
 
 function isPlatformOwner(user) {
@@ -115,6 +122,23 @@ function adminAppCeiling(user) {
   return null;
 }
 
+/** App admins get Users when their app set includes `users` (existing + new accounts). */
+function appAdminGetsUsers(user) {
+  const stored = permissionFlags(user);
+  const ceiling = adminAppCeiling(user);
+  return Object.entries(APP_PERMISSION_SETS).some(([appKey, keys]) => {
+    if (!keys.includes('users')) return false;
+    const hasApp =
+      stored[appKey] === true ||
+      (appKey === 'attendance' && stored.salespersonTracking === true);
+    if (!hasApp) return false;
+    if (!ceiling) return true;
+    if (ceiling[appKey] === true) return true;
+    if (appKey === 'attendance' && ceiling.salespersonTracking === true) return true;
+    return ceiling.users === true;
+  });
+}
+
 /** Opt-in RBAC + coordinator app ceiling (blocks leftover cross-app Mongo flags). */
 function adminHasPermission(user, key) {
   if (!user || user.role !== ROLES.ADMIN) return false;
@@ -122,6 +146,8 @@ function adminHasPermission(user, key) {
 
   const stored = permissionFlags(user);
   const ceiling = adminAppCeiling(user);
+
+  if (key === 'users' && appAdminGetsUsers(user)) return true;
 
   if ((key === 'customers' || key === 'attendance') && stored.salespersonTracking === true) {
     if (!ceiling || ceiling.salespersonTracking === true || ceiling.attendance === true) return true;
