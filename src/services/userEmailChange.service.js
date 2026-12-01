@@ -1,12 +1,13 @@
 const userRepository = require('../repositories/user.repository');
 const ApiError = require('../utils/ApiError');
-const { isPlatformOwner } = require('../utils/roles');
+const { canSetPassword } = require('../utils/roles');
+const { ROLES } = require('../config/constants');
 
-/** Platform owners only: stage email change onto `updates` and return sync info. */
+/** Same people who can Set Password (platform owners + admins for non-protected users). */
 async function stageEmailChange({ user, id, data, actor, updates }) {
   if (data.email === undefined) return null;
-  if (!isPlatformOwner(actor)) {
-    throw new ApiError(403, 'Only platform owners can change email');
+  if (actor?.role !== ROLES.ADMIN || !canSetPassword(actor, user)) {
+    throw new ApiError(403, 'You do not have permission to change this user email');
   }
   const nextEmail = String(data.email || '').toLowerCase().trim();
   if (!nextEmail) throw new ApiError(400, 'Email is required');
