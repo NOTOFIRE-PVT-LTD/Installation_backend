@@ -54,7 +54,7 @@ async function upsertLeadTrackPortalUser({ email, name, password, accountRole, d
       role: isAdmin ? 'Admin' : 'User',
       portalSource: 'leadtrack',
       company,
-      jobRole: 'SALESPERSON',
+      // Do not use SALESPERSON — that jobRole pulls them into Attendance user lists.
       status: 'active',
     });
   } else {
@@ -64,6 +64,7 @@ async function upsertLeadTrackPortalUser({ email, name, password, accountRole, d
     user.portalSource = 'leadtrack';
     user.company = company;
     user.status = 'active';
+    if (user.jobRole === 'SALESPERSON') user.jobRole = undefined;
   }
   await user.save();
   return { id: String(user._id), email: user.email };

@@ -54,11 +54,17 @@ async function getById(id) {
   return user.toSafeObject();
 }
 
+function normalizeAppAccess(raw) {
+  const value = Array.isArray(raw) ? raw[raw.length - 1] : raw;
+  return String(value || '').trim();
+}
+
 async function create(data, file, actor) {
   const actorId = actor?._id || actor;
   const actorDoc = actor?.role ? actor : await userRepository.findByIdWithPermissions(actorId);
   const accountLevel = data.accountLevel || (data.role === ROLES.USER ? 'USER' : 'ADMIN');
-  const appAccess = data.appAccess || (data.adminType === ADMIN_TYPES.SUPER_ADMIN ? 'ALL' : '');
+  const appAccess = normalizeAppAccess(data.appAccess)
+    || (data.adminType === ADMIN_TYPES.SUPER_ADMIN ? 'ALL' : '');
   const wantsGlobalSuper = accountLevel === 'SUPER_ADMIN' && (appAccess === 'ALL' || data.adminType === ADMIN_TYPES.SUPER_ADMIN);
 
   let role = data.role;
@@ -71,7 +77,7 @@ async function create(data, file, actor) {
     role = ROLES.USER;
     adminType = undefined;
     appSuperAdmin = false;
-    permissionMap = defaultUserPermissions(data.jobRole, data.appAccess);
+    permissionMap = defaultUserPermissions(data.jobRole, appAccess);
   } else {
     role = ROLES.ADMIN;
     if (actorDoc?.role !== ROLES.ADMIN) {

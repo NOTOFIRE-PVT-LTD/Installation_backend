@@ -48,7 +48,11 @@ function buildAppRoleClauses(keys, userIds) {
     appsOr.push({ adminType: ADMIN_TYPES.COMPLAINT_COORDINATOR }, { jobRole: 'FIELD_ENGINEER' });
   }
   if (keys.includes('attendance')) {
-    appsOr.push({ jobRole: JOB_ROLES.SALESPERSON }, { adminType: ADMIN_TYPES.SALES_COORDINATOR });
+    // LeadTrack shadows also used jobRole SALESPERSON — never match them here.
+    appsOr.push(
+      { jobRole: JOB_ROLES.SALESPERSON, portalSource: { $nin: ['leadtrack', 'pnl'] } },
+      { adminType: ADMIN_TYPES.SALES_COORDINATOR },
+    );
   }
   if (keys.includes('tenders')) {
     appsOr.push({ adminType: ADMIN_TYPES.TENDER_COORDINATOR });
@@ -92,7 +96,8 @@ function appendClause(filter, clause) {
 }
 
 function buildBaseRoleFilter(query) {
-  const filter = { portalSource: { $ne: 'pnl' } };
+  // Hide P&L / LeadTrack shadow accounts from Workspace user lists.
+  const filter = { portalSource: { $nin: ['pnl', 'leadtrack'] } };
   const pnlList = parseEmailList(process.env.CENTRAL_PNL_EMAILS);
   if (pnlList.size) {
     filter.email = { $nin: Array.from(pnlList) };
@@ -120,7 +125,11 @@ async function buildUserFilter(query, actor) {
   if (query.scope === 'attendance') {
     appendClause(filter, {
       $or: [
-        { role: ROLES.USER, jobRole: JOB_ROLES.SALESPERSON },
+        {
+          role: ROLES.USER,
+          jobRole: JOB_ROLES.SALESPERSON,
+          portalSource: { $nin: ['leadtrack', 'pnl'] },
+        },
         { role: ROLES.ADMIN, adminType: ADMIN_TYPES.SALES_COORDINATOR },
       ],
     });
