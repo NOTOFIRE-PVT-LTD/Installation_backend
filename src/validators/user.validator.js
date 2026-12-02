@@ -1,11 +1,28 @@
 const { body, param, query } = require('express-validator');
 const { ROLES, USER_STATUS, PERMISSION_KEYS, ADMIN_TYPES, JOB_ROLES } = require('../config/constants');
 
+const indiaMobile10 = body('mobileNumber')
+  .optional({ nullable: true })
+  .customSanitizer((v) => {
+    if (v === undefined || v === null) return v;
+    const raw = String(v).trim();
+    if (!raw) return '';
+    return raw.replace(/\D/g, '').slice(-10);
+  })
+  .custom((v) => {
+    if (v === undefined || v === null || v === '') return true;
+    if (!/^\d{10}$/.test(String(v))) {
+      throw new Error('Enter a valid 10-digit mobile number');
+    }
+    return true;
+  });
+
 const create = [
   body('name').trim().notEmpty().withMessage('Name is required'),
   body('email').isEmail().withMessage('Valid email is required').normalizeEmail(),
   body('password').isLength({ min: 8 }).withMessage('Password must be at least 8 characters'),
   body('mobileNumber').trim().notEmpty().withMessage('Mobile number is required'),
+  indiaMobile10,
   body('role').isIn(Object.values(ROLES)).withMessage('Invalid role'),
   body('adminType').optional({ checkFalsy: true }).isIn(Object.values(ADMIN_TYPES)),
   body('jobRole').optional().isIn(Object.values(JOB_ROLES)),
@@ -18,6 +35,7 @@ const update = [
   param('id').isMongoId().withMessage('Invalid user id'),
   body('name').optional().trim().notEmpty().withMessage('Name cannot be empty'),
   body('mobileNumber').optional().trim().notEmpty().withMessage('Mobile number cannot be empty'),
+  indiaMobile10,
   body('role').optional().isIn(Object.values(ROLES)).withMessage('Invalid role'),
   body('adminType').optional({ checkFalsy: true }).isIn(Object.values(ADMIN_TYPES)),
   body('jobRole').optional().isIn(Object.values(JOB_ROLES)),

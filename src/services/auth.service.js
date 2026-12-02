@@ -244,7 +244,14 @@ async function getMe(userId) {
 
 async function requestOtp(phone) {
   const { requestPnlOtp } = require('../utils/pnlOtpProxy');
-  const result = await requestPnlOtp(phone);
+  const User = require('../models/User.model');
+  const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+  // Workspace Users are Mongo-only; P&L OTP otherwise 404s "not registered".
+  const wsUser =
+    digits.length === 10
+      ? await User.findOne({ mobileNumber: digits, status: { $ne: USER_STATUS.INACTIVE } }).select('_id')
+      : null;
+  const result = await requestPnlOtp(phone, { allowWorkspacePhone: Boolean(wsUser) });
   if (!result.ok) {
     throw new ApiError(result.status || 400, result.body?.message || 'Could not send OTP');
   }

@@ -5,11 +5,16 @@ function pnlBase() {
   ).replace(/\/$/, '');
 }
 
-async function requestPnlOtp(phone) {
+async function requestPnlOtp(phone, { allowWorkspacePhone = false } = {}) {
+  const payload = { phone };
+  if (allowWorkspacePhone && process.env.SSO_SECRET) {
+    payload.allowWorkspacePhone = true;
+    payload.workspaceSecret = process.env.SSO_SECRET;
+  }
   const res = await fetch(`${pnlBase()}/api/auth/otp/request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify(payload),
   });
   const body = await res.json().catch(() => ({}));
   return { ok: res.ok && body.ok !== false, status: res.status, body };
