@@ -62,9 +62,11 @@ function buildPublicPayload(data, photos, ticketNo, now) {
 
   return {
     ticketNo, source: 'SELF_SERVICE', customerName, contactNumber, whatsappNumber,
+    designation: String(data.designation || '').trim(),
+    division: String(data.division || '').trim(),
     email: String(data.email || data.customerEmail || '').trim().toLowerCase(),
-    companyName: String(data.companyName || data.customerOrganization || '').trim(),
-    customerOrganization: String(data.customerOrganization || data.companyName || '').trim(),
+    companyName: String(data.companyName || data.customerOrganization || data.division || '').trim(),
+    customerOrganization: String(data.customerOrganization || data.companyName || data.division || '').trim(),
     siteName: String(data.siteName || '').trim(), location: String(data.location || data.customerLocation || '').trim(),
     customerLocation: String(data.customerLocation || data.location || '').trim(),
     ...buildPublicEquipment(data, description, now, computeWarrantyStatus(data)),

@@ -33,7 +33,7 @@ const assignmentHistorySchema = new Schema(
   {
     fromEngineer: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     fromEngineerName: { type: String, trim: true, default: 'Unassigned' },
-    toEngineer: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    toEngineer: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     toEngineerName: { type: String, trim: true, default: '' },
     assignedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     assignedByName: { type: String, trim: true, default: '' },
@@ -108,6 +108,8 @@ const complaintSchema = new Schema(
     // Customer details
     customerId: { type: Schema.Types.ObjectId, ref: 'Customer', default: null },
     customerName: { type: String, required: true, trim: true },
+    designation: { type: String, trim: true, default: '' },
+    division: { type: String, trim: true, default: '' },
     contactNumber: { type: String, required: true, trim: true },
     // WhatsApp number for ticket create / assign / resolve updates (SMS removed).
     whatsappNumber: { type: String, trim: true, default: '' },
@@ -141,7 +143,7 @@ const complaintSchema = new Schema(
       enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'Low', 'Medium', 'High', 'Critical'],
       default: 'MEDIUM',
     },
-    subject: { type: String, required: true, trim: true },
+    subject: { type: String, trim: true, default: '' },
     description: { type: String, required: true, trim: true },
     customerReportedIssue: { type: String, trim: true, default: '' },
     dateIssueStarted: { type: Date, default: Date.now },
@@ -209,6 +211,8 @@ const complaintSchema = new Schema(
     resolutionRemarks: { type: String, trim: true, default: '' },
     resolutionPartsUsed: { type: String, trim: true, default: '' },
     resolutionNotes: { type: String, trim: true, default: '' },
+    resolutionNotesBy: { type: String, trim: true, default: '' },
+    resolutionNotesAt: { type: Date, default: null },
 
     // Reopen details
     reopenedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

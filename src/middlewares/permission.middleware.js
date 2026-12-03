@@ -89,4 +89,25 @@ function requireExplicitPermission(key) {
   };
 }
 
-module.exports = { requirePermission, requirePermissionOrRole, requireExplicitPermission };
+/** Allow access when the admin has any of the listed permission keys. */
+function requireAnyPermission(...keys) {
+  return (req, res, next) => {
+    if (!req.user) return next(new ApiError(401, 'Authentication required'));
+    if (checkSuperAdmin(req.user)) return next();
+    if (req.user.role !== ROLES.ADMIN) {
+      return next(new ApiError(403, 'You do not have permission to perform this action'));
+    }
+    const ok = keys.some((key) => adminHasPermission(req.user, key));
+    if (!ok) {
+      return next(new ApiError(403, `You do not have the required permission`));
+    }
+    next();
+  };
+}
+
+module.exports = {
+  requirePermission,
+  requirePermissionOrRole,
+  requireExplicitPermission,
+  requireAnyPermission,
+};

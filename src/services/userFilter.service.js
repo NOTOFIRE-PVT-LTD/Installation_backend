@@ -42,13 +42,49 @@ function buildPermOrClauses(keys) {
   return permOr;
 }
 
+/**
+ * Complaints Users page: this app's admins + FEs who actually have complaints
+ * without being primarily Attendance/Projects/Payflow staff (leftover flags).
+ */
+async function buildComplaintsAppsClause() {
+  const adminPerms = await permissionRepository.find({ complaints: true }, { select: 'user' });
+  const adminIds = adminPerms.map((doc) => doc.user).filter(Boolean);
+
+  // Field users: complaints true AND not tagged for other major apps
+  const fePerms = await permissionRepository.find({
+    complaints: true,
+    attendance: { $ne: true },
+    projects: { $ne: true },
+    payflow: { $ne: true },
+    salespersonTracking: { $ne: true },
+    tenders: { $ne: true },
+    shipping: { $ne: true },
+  }, { select: 'user' });
+  const feIds = fePerms.map((doc) => doc.user).filter(Boolean);
+
+  return {
+    $or: [
+      { adminType: ADMIN_TYPES.COMPLAINT_COORDINATOR },
+      { role: ROLES.USER, _id: { $in: feIds } },
+      {
+        role: ROLES.ADMIN,
+        _id: { $in: adminIds },
+        // Workspace SUPER_ADMINs often carry every app flag — hide them from this app roster
+        adminType: {
+          $nin: [
+            ADMIN_TYPES.SUPER_ADMIN,
+            ADMIN_TYPES.SALES_COORDINATOR,
+            ADMIN_TYPES.TENDER_COORDINATOR,
+          ],
+        },
+      },
+    ],
+  };
+}
+
 function buildAppRoleClauses(keys, userIds) {
   const appsOr = [{ _id: { $in: userIds } }];
-  if (keys.includes('complaints')) {
-    appsOr.push({ adminType: ADMIN_TYPES.COMPLAINT_COORDINATOR }, { jobRole: 'FIELD_ENGINEER' });
-  }
   if (keys.includes('attendance')) {
-    // LeadTrack shadows also used jobRole SALESPERSON — never match them here.
     appsOr.push(
       { jobRole: JOB_ROLES.SALESPERSON, portalSource: { $nin: ['leadtrack', 'pnl'] } },
       { adminType: ADMIN_TYPES.SALES_COORDINATOR },
@@ -65,6 +101,9 @@ function buildAppRoleClauses(keys, userIds) {
 
 async function buildAppsClause(keys) {
   if (!keys || !keys.length) return null;
+  if (keys.length === 1 && keys[0] === 'complaints') {
+    return buildComplaintsAppsClause();
+  }
   const permOr = buildPermOrClauses(keys);
   const permDocs = await permissionRepository.find({ $or: permOr }, { select: 'user' });
   const userIds = permDocs.map((doc) => doc.user).filter(Boolean);
@@ -96,7 +135,6 @@ function appendClause(filter, clause) {
 }
 
 function buildBaseRoleFilter(query) {
-  // Hide P&L / LeadTrack shadow accounts from Workspace user lists.
   const filter = { portalSource: { $nin: ['pnl', 'leadtrack'] } };
   const pnlList = parseEmailList(process.env.CENTRAL_PNL_EMAILS);
   if (pnlList.size) {
@@ -104,7 +142,10 @@ function buildBaseRoleFilter(query) {
   }
   if (query.role === ADMIN_TYPES.SUPER_ADMIN || query.adminType === ADMIN_TYPES.SUPER_ADMIN) {
     filter.role = ROLES.ADMIN;
-    filter.adminType = ADMIN_TYPES.SUPER_ADMIN;
+    // Platform super OR per-app super (e.g. Monika appSuperAdmin)
+    appendClause(filter, {
+      $or: [{ adminType: ADMIN_TYPES.SUPER_ADMIN }, { appSuperAdmin: true }],
+    });
   } else if (query.role) {
     filter.role = query.role;
     if (query.role === ROLES.ADMIN) filter.adminType = { $ne: ADMIN_TYPES.SUPER_ADMIN };
@@ -119,9 +160,6 @@ async function buildUserFilter(query, actor) {
   const filter = buildBaseRoleFilter(query);
   appendSearchFilter(filter, query.search);
 
-  // Attendance People staff roster: salesperson + attendance-app admin only.
-  // Do not use permission-flag matching here — leftover cross-app flags / SUPER_ADMIN
-  // all-true perms were pulling other-app users (e.g. Ashish) into the list.
   if (query.scope === 'attendance') {
     appendClause(filter, {
       $or: [
@@ -147,7 +185,6 @@ async function buildUserFilter(query, actor) {
     }
   }
 
-  // Non–Super Admins never see Super Admins
   if (actor && !isSuperAdmin(actor) && !isPlatformOwner(actor)) {
     appendClause(filter, { adminType: { $ne: ADMIN_TYPES.SUPER_ADMIN } });
   }

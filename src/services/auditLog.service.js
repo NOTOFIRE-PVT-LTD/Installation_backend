@@ -53,10 +53,27 @@ async function recordLog(data = {}) {
 /**
  * Lists audit logs with searching, module, action, user, and date range filters.
  */
-async function listLogs(query = {}) {
+function scopeForComplaintAdmin(currentUser, andClauses) {
+  if (!currentUser) return;
+  const { adminHasPermission, isSuperAdmin } = require('../utils/roles');
+  if (isSuperAdmin(currentUser) || adminHasPermission(currentUser, 'auditLogs')) return;
+  if (!adminHasPermission(currentUser, 'complaints')) return;
+  andClauses.push({
+    $or: [
+      { app: { $in: ['complaints', 'users'] } },
+      { endpoint: APP_ENDPOINT_PATTERNS.complaints },
+      { endpoint: APP_ENDPOINT_PATTERNS.users },
+      { module: { $in: ['Complaints', 'Users', 'Auth'] } },
+    ],
+  });
+}
+
+async function listLogs(query = {}, currentUser = null) {
   const { page, pageSize, skip } = buildPagination(query, { maxPageSize: 100 });
   const filter = {};
   const andClauses = [];
+
+  scopeForComplaintAdmin(currentUser, andClauses);
 
   // Keyword search
   const search = String(query.search || '').trim();

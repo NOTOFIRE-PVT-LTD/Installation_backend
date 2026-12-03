@@ -252,11 +252,17 @@ async function update(id, data, file, actor) {
   return getById(id);
 }
 
-async function remove(id) {
+async function remove(id, actor = null) {
+  if (actor && String(actor._id) === String(id)) {
+    throw new ApiError(400, 'You cannot delete your own account');
+  }
   const user = await userRepository.findById(id);
   if (!user) throw new ApiError(404, 'User not found');
   if (isLockedSuperAdmin(user)) {
     throw new ApiError(403, 'Super Admin accounts cannot be deleted');
+  }
+  if (user.appSuperAdmin && actor && !isSuperAdmin(actor) && !isPlatformOwner(actor)) {
+    throw new ApiError(403, 'App Super Admin accounts cannot be deleted');
   }
 
   if (user.profileImage?.publicId) {

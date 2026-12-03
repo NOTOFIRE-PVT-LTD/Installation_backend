@@ -9,7 +9,12 @@ const {
 } = require('./complaintHelpers');
 
 function applyScalarFields(complaint, data, changes) {
-  const fields = ['subject', 'description', 'category', 'customerReportedIssue', 'location', 'siteName', 'contactNumber', 'whatsappNumber', 'email', 'companyName', 'customerOrganization', 'followUpDate', 'targetDate'];
+  const fields = [
+    'subject', 'description', 'category', 'customerReportedIssue', 'location', 'siteName',
+    'contactNumber', 'whatsappNumber', 'email', 'companyName', 'customerOrganization',
+    'customerName', 'productName', 'product', 'customerLocation', 'followUpDate', 'targetDate',
+    'designation', 'division',
+  ];
   for (const f of fields) {
     if (data[f] !== undefined && data[f] !== complaint[f]) {
       changes.push(`${f}: "${complaint[f]}" -> "${data[f]}"`);
@@ -18,28 +23,47 @@ function applyScalarFields(complaint, data, changes) {
   }
 }
 
+function pushAssignHistory(complaint, prevAssigned, engUser, data, currentUser, now) {
+  complaint.assignmentHistory.push({
+    fromEngineer: prevAssigned, fromEngineerName: prevAssigned ? 'Previous' : 'Unassigned',
+    toEngineer: data.assignedTo || null, toEngineerName: engUser?.name || 'Unassigned',
+    assignedBy: currentUser?._id || null, assignedByName: currentUser?.name || 'Staff',
+    reason: data.note || (data.assignedTo ? 'Assigned' : 'Unassigned'), timestamp: now,
+  });
+  complaint.activityLogs.push({
+    actor: currentUser?._id || null, actorName: currentUser?.name || 'Staff',
+    action: 'ASSIGNED',
+    description: data.assignedTo
+      ? `Ticket assigned to ${engUser.name}${data.note ? `. Note: ${data.note}` : ''}`
+      : 'Ticket unassigned',
+    timestamp: now,
+  });
+}
+
 async function applyAssignedUpdate(complaint, data, currentUser, changes, now) {
   if (data.assignedTo === undefined || String(data.assignedTo) === String(complaint.assignedTo)) return;
+  let engUser = null;
   if (data.assignedTo) {
-    const engUser = await User.findById(data.assignedTo);
+    engUser = await User.findById(data.assignedTo);
     if (!engUser || !isAssignableEngineer(engUser)) {
       throw new ApiError(400, 'Tickets can only be assigned to field engineers.');
     }
   }
   const prevAssigned = complaint.assignedTo;
+  const fromStatus = complaint.status;
   complaint.assignedTo = data.assignedTo || null;
   complaint.assignedAt = data.assignedTo ? now : null;
-  complaint.assignmentHistory.push({
-    fromEngineer: prevAssigned,
-    fromEngineerName: 'Previous',
-    toEngineer: data.assignedTo || null,
-    toEngineerName: data.assignedTo ? 'Engineer' : 'Unassigned',
-    assignedBy: currentUser ? currentUser._id : null,
-    assignedByName: currentUser ? currentUser.name : 'Staff',
-    reason: data.note || 'Assignment updated',
-    timestamp: now,
-  });
-  changes.push(`AssignedTo changed`);
+  if (data.assignedTo && ['NEW', 'ACKNOWLEDGED', 'Open'].includes(fromStatus)) {
+    complaint.status = 'ASSIGNED';
+    complaint.isAcknowledged = true;
+    complaint.statusHistory.push({
+      fromStatus, toStatus: 'ASSIGNED',
+      changedBy: currentUser?._id || null, changedByName: currentUser?.name || 'Staff',
+      reason: `Assigned to ${engUser.name}`, timestamp: now,
+    });
+  }
+  pushAssignHistory(complaint, prevAssigned, engUser, data, currentUser, now);
+  changes.push('AssignedTo changed');
 }
 
 async function applyStatusUpdate(complaint, data, currentUser, changes, now) {
@@ -52,18 +76,22 @@ async function applyStatusUpdate(complaint, data, currentUser, changes, now) {
   changes.push(`Status: ${prevStatus} -> ${data.status}`);
 
   if (data.status === 'PENDING') {
-    complaint.pendingRemark = data.pendingRemark || '';
+    complaint.pendingRemark = data.pendingRemark || data.note || '';
     complaint.pendingRemarkAt = now;
     complaint.pendingRemarkBy = currentUser?.name || '';
   }
 
   complaint.statusHistory.push({
-    fromStatus: prevStatus,
-    toStatus: data.status,
-    changedBy: currentUser ? currentUser._id : null,
-    changedByName: currentUser ? currentUser.name : 'Staff',
+    fromStatus: prevStatus, toStatus: data.status,
+    changedBy: currentUser?._id || null, changedByName: currentUser?.name || 'Staff',
     reason: data.pendingRemark || data.note || `Status updated to ${data.status}`,
     timestamp: now,
+  });
+  complaint.activityLogs.push({
+    actor: currentUser?._id || null, actorName: currentUser?.name || 'Staff',
+    action: 'STATUS_CHANGED',
+    description: `Status ${prevStatus} → ${data.status}`,
+    oldValue: prevStatus, newValue: data.status, timestamp: now,
   });
 }
 
@@ -82,6 +110,14 @@ function applySerialAndPriority(complaint, data, changes, now) {
   }
 }
 
+function applyResolutionNotes(complaint, data, currentUser, changes, now) {
+  if (data.resolutionNotes === undefined || data.resolutionNotes === complaint.resolutionNotes) return;
+  changes.push('Resolution Notes updated');
+  complaint.resolutionNotes = data.resolutionNotes;
+  complaint.resolutionNotesBy = currentUser?.name || 'Staff';
+  complaint.resolutionNotesAt = now;
+}
+
 async function update(id, data, currentUser) {
   const complaint = await complaintRepository.findByTicketOrId(id);
   if (!complaint) throw new ApiError(404, 'Complaint not found');
@@ -92,20 +128,15 @@ async function update(id, data, currentUser) {
   applySerialAndPriority(complaint, data, changes, now);
   await applyAssignedUpdate(complaint, data, currentUser, changes, now);
   await applyStatusUpdate(complaint, data, currentUser, changes, now);
+  applyResolutionNotes(complaint, data, currentUser, changes, now);
 
   if (Array.isArray(data.photos)) {
     complaint.photos = data.photos;
     changes.push(`Photos updated (${data.photos.length})`);
   }
-
-  if (data.resolutionNotes !== undefined && data.resolutionNotes !== complaint.resolutionNotes) {
-    changes.push('Resolution Notes updated');
-    complaint.resolutionNotes = data.resolutionNotes;
-  }
   if (changes.length > 0) {
     complaint.activityLogs.push({
-      actor: currentUser ? currentUser._id : null,
-      actorName: currentUser ? currentUser.name : 'Staff',
+      actor: currentUser?._id || null, actorName: currentUser?.name || 'Staff',
       action: 'EDITED',
       description: `Updated complaint details: ${changes.join(', ')}`,
       timestamp: now,
@@ -114,6 +145,4 @@ async function update(id, data, currentUser) {
   return complaint.save();
 }
 
-module.exports = {
-  update,
-};
+module.exports = { update };

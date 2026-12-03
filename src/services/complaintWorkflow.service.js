@@ -6,7 +6,6 @@ const {
   canTransitionStatus,
   notifyTicketAssigned,
 } = require('./complaintHelpers');
-const { notifyCustomerTicketAssigned } = require('./complaintNotify.service');
 const { resolve, reopen, addComment } = require('./complaintResolution.service');
 const { update } = require('./complaintUpdateHelper');
 
@@ -84,15 +83,7 @@ async function assign(id, { engineerId, reason }, currentUser) {
 
   const now = new Date();
   recordAssignmentHistory(complaint, engineerId, engUser, reason, currentUser, now);
-
-  await notifyTicketAssigned(complaint, engUser, reason);
-  try {
-    const custLogs = await notifyCustomerTicketAssigned(complaint, engUser.name, complaint.notifyChannel);
-    if (custLogs?.length) complaint.emailLogs.push(...custLogs);
-  } catch (err) {
-    console.warn('[ComplaintService] Assign notify error:', err.message);
-  }
-
+  await notifyTicketAssigned(complaint, engUser);
   return complaint.save();
 }
 

@@ -11,7 +11,7 @@ const PLATFORM_OWNER_EMAILS = [
 // complaints/attendance admins — that mixed apps in the sidebar and landing path.
 // `users` on every manage-able app so app admins get /{app}/users + users API.
 const APP_PERMISSION_SETS = {
-  complaints: ['complaints', 'users'],
+  complaints: ['complaints', 'users', 'auditLogs'],
   attendance: [
     'attendance',
     'salespersonTracking',

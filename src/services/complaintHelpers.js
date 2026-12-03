@@ -1,9 +1,11 @@
 const mongoose = require('mongoose');
 const { ROLES, JOB_ROLES } = require('../config/constants');
 const ApiError = require('../utils/ApiError');
+const { canTransitionStatus } = require('../utils/statusFlow');
 const {
   notifyCustomerTicketCreated,
   notifyCustomerTicketResolved,
+  notifyCustomerTicketAssigned,
 } = require('./complaintNotify.service');
 
 const ALLOWED_SORT_FIELDS = [
@@ -160,6 +162,16 @@ async function notifyTicketResolved(complaint) {
   if (logs?.length) complaint.emailLogs.push(...logs);
 }
 
+/** Customer WhatsApp assign ping; engineer in-app notify is activity-log based. */
+async function notifyTicketAssigned(complaint, engUser) {
+  try {
+    const logs = await notifyCustomerTicketAssigned(complaint, engUser?.name || 'Engineer');
+    if (logs?.length) complaint.emailLogs.push(...logs);
+  } catch (err) {
+    console.warn('[complaintHelpers] notifyTicketAssigned:', err.message);
+  }
+}
+
 module.exports = {
   ALLOWED_SORT_FIELDS,
   COMPLAINT_SLA_HOURS,
@@ -169,6 +181,8 @@ module.exports = {
   dueAtFor,
   maskPhoneNumber,
   buildFilter,
+  canTransitionStatus,
   notifyTicketCreated,
   notifyTicketResolved,
+  notifyTicketAssigned,
 };

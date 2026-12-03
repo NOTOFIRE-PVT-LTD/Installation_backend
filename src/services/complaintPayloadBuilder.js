@@ -117,6 +117,8 @@ function buildInternalComplaintPayload(data, ids, names, dates, values) {
 
   return {
     ticketNo, source: data.source || 'PHONE', customerId, customerName, contactNumber, whatsappNumber,
+    designation: String(data.designation || '').trim(),
+    division: String(data.division || '').trim(),
     email: String(data.email || data.customerEmail || '').trim().toLowerCase(),
     companyName: companyOrg, customerOrganization: companyOrg,
     siteName: String(data.siteName || data.stationName || data.customerLocation || '').trim(),

@@ -36,7 +36,7 @@ const update = asyncHandler(async (req, res) => {
 });
 
 const remove = asyncHandler(async (req, res) => {
-  const removed = await userService.remove(req.params.id);
+  const removed = await userService.remove(req.params.id, req.user);
   sendSuccess(res, { message: 'User deleted', data: removed });
 });
 
