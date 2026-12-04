@@ -1,20 +1,33 @@
 const permissionRepository = require('../repositories/permission.repository');
 const { ROLES, ADMIN_TYPES, JOB_ROLES, PERMISSION_KEYS } = require('../config/constants');
-const { isSuperAdmin, isPlatformOwner } = require('../utils/roles');
+const { isSuperAdmin, isPlatformOwner, defaultAdminPermissions } = require('../utils/roles');
 const { parseEmailList } = require('../utils/portalAccess');
+
+function matchesSingleCoordinatorApp(actor, perms, allowed) {
+  const map = {
+    [ADMIN_TYPES.COMPLAINT_COORDINATOR]: 'complaints',
+    [ADMIN_TYPES.SALES_COORDINATOR]: 'attendance',
+    [ADMIN_TYPES.TENDER_COORDINATOR]: 'tenders',
+  };
+  const appKey = map[actor.adminType];
+  if (!appKey) return null;
+  const hasCore = perms[appKey] === true || (appKey === 'attendance' && perms.salespersonTracking === true);
+  if (!hasCore) return null;
+  const ceiling = defaultAdminPermissions(actor.adminType);
+  const onlyInApp = allowed.every((k) => ceiling[k] === true || k === 'customers');
+  return onlyInApp ? [appKey] : null;
+}
 
 function getActorAllowedApps(actor) {
   if (!actor || isSuperAdmin(actor) || isPlatformOwner(actor)) return null;
-  if (actor.adminType === ADMIN_TYPES.COMPLAINT_COORDINATOR) return ['complaints'];
-  if (actor.adminType === ADMIN_TYPES.SALES_COORDINATOR) return ['attendance'];
-  if (actor.adminType === ADMIN_TYPES.TENDER_COORDINATOR) return ['tenders'];
-
   const perms = actor.permissions?._doc || actor.permissions || {};
-  if (perms.salesTravelRequests && !perms.tenders && !perms.attendance && !perms.complaints) {
-    return ['salesTravelRequests'];
-  }
   const allowed = PERMISSION_KEYS.filter((k) => Boolean(perms[k]));
   if (perms.salespersonTracking || perms.contractorAttendance) allowed.push('attendance');
+  const scoped = matchesSingleCoordinatorApp(actor, perms, allowed);
+  if (scoped) return scoped;
+  if (perms.salesTravelRequests && !perms.tenders && !perms.attendance && !perms.complaints && allowed.length <= 2) {
+    return ['salesTravelRequests'];
+  }
   return Array.from(new Set(allowed));
 }
 
@@ -64,7 +77,6 @@ async function buildComplaintsAppsClause() {
 
   return {
     $or: [
-      { adminType: ADMIN_TYPES.COMPLAINT_COORDINATOR },
       { role: ROLES.USER, _id: { $in: feIds } },
       {
         role: ROLES.ADMIN,

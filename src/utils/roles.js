@@ -127,47 +127,57 @@ function isOwnOnlyAppAccess(stored, appKey) {
   if (appKey === 'salesTravelRequests') return Boolean(stored.salesTravelRequestsOwnOnly);
   if (appKey === 'atlantaPayments') return Boolean(stored.atlantaPaymentsOwnOnly);
   if (appKey === 'quotations') return Boolean(stored.quotationsOwnOnly);
+  if (appKey === 'payflowUser') return !stored.payflow;
   return false;
 }
 
 /** App admins get Users when their app set includes `users` (existing + new accounts). */
 function appAdminGetsUsers(user) {
   const stored = permissionFlags(user);
-  const ceiling = adminAppCeiling(user);
   return Object.entries(APP_PERMISSION_SETS).some(([appKey, keys]) => {
     if (!keys.includes('users')) return false;
     const hasApp =
       stored[appKey] === true ||
       (appKey === 'attendance' && stored.salespersonTracking === true);
     if (!hasApp) return false;
-    if (isOwnOnlyAppAccess(stored, appKey)) return false;
-    if (!ceiling) return true;
-    if (ceiling[appKey] === true) return true;
-    if (appKey === 'attendance' && ceiling.salespersonTracking === true) return true;
-    return ceiling.users === true;
+    return !isOwnOnlyAppAccess(stored, appKey);
   });
 }
 
-/** Opt-in RBAC + coordinator app ceiling (blocks leftover cross-app Mongo flags). */
+const COORDINATOR_APP_KEY = {
+  [ADMIN_TYPES.COMPLAINT_COORDINATOR]: 'complaints',
+  [ADMIN_TYPES.SALES_COORDINATOR]: 'attendance',
+  [ADMIN_TYPES.TENDER_COORDINATOR]: 'tenders',
+};
+
+/** Demote stale coordinator adminType to GENERAL_ADMIN when permissions leave that single app. */
+function resolveAdminTypeAfterPermissionUpdate(user, permissions) {
+  if (!user || user.role !== ROLES.ADMIN || isSuperAdmin(user)) return null;
+  const appKey = COORDINATOR_APP_KEY[user.adminType];
+  if (!appKey) return null;
+  const stored = permissions?._doc || permissions || {};
+  const hasCore =
+    stored[appKey] === true ||
+    (appKey === 'attendance' && stored.salespersonTracking === true);
+  const allowed = defaultAdminPermissions(user.adminType);
+  const hasOutside = PERMISSION_KEYS.some((k) => stored[k] === true && allowed[k] !== true);
+  return hasCore && !hasOutside ? user.adminType : ADMIN_TYPES.GENERAL_ADMIN;
+}
+
+/** Opt-in RBAC for non-Super-Admin Admins (respects every explicitly granted permission). */
 function adminHasPermission(user, key) {
   if (!user || user.role !== ROLES.ADMIN) return false;
   if (isSuperAdmin(user)) return true;
 
   const stored = permissionFlags(user);
-  const ceiling = adminAppCeiling(user);
-
   if (key === 'users' && appAdminGetsUsers(user)) return true;
-
   if ((key === 'customers' || key === 'attendance') && stored.salespersonTracking === true) {
-    if (!ceiling || ceiling.salespersonTracking === true || ceiling.attendance === true) return true;
+    return true;
   }
   if (key === 'customers' && stored.complaints === true) {
-    if (!ceiling || ceiling.complaints === true) return true;
+    return true;
   }
-
-  if (stored[key] !== true) return false;
-  if (ceiling && ceiling[key] !== true) return false;
-  return true;
+  return stored[key] === true;
 }
 
 function defaultUserPermissions(jobRole, appAccess) {
@@ -196,5 +206,6 @@ module.exports = {
   permissionsForApp,
   adminAppCeiling,
   adminHasPermission,
+  resolveAdminTypeAfterPermissionUpdate,
   PLATFORM_OWNER_EMAILS,
 };

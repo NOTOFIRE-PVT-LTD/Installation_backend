@@ -19,6 +19,7 @@ const {
   defaultUserPermissions,
   adminTypeForApp,
   permissionsForApp,
+  resolveAdminTypeAfterPermissionUpdate,
 } = require('../utils/roles');
 
 const { buildUserFilter } = require('./userFilter.service');
@@ -324,8 +325,12 @@ async function updatePermissions(id, updates, actorId) {
   const keys = user.role === ROLES.ADMIN ? undefined : permissionService.INSTALLER_PERMISSION_KEYS;
   const permission = await permissionService.updatePermissions(id, updates, actorId, keys);
 
-  if (!user.permissions && permission?._id) {
-    await userRepository.updateById(id, { permissions: permission._id });
+  const userUpdates = {};
+  if (!user.permissions && permission?._id) userUpdates.permissions = permission._id;
+  const nextAdminType = resolveAdminTypeAfterPermissionUpdate(user, permission);
+  if (nextAdminType && nextAdminType !== user.adminType) userUpdates.adminType = nextAdminType;
+  if (Object.keys(userUpdates).length) {
+    await userRepository.updateById(id, userUpdates);
   }
 
   return getById(id);
