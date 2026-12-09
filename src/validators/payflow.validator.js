@@ -25,7 +25,7 @@ function buildValidator(resource) {
     create: [...requiredFields, ...fieldChains(config)],
     update: [idCheck, ...requiredFields, ...fieldChains(config)],
     idParam: [idCheck],
-    list: [query('page').optional().isInt({ min: 1 }), query('pageSize').optional().isInt({ min: 1, max: 100 })],
+    list: [query('page').optional().isInt({ min: 1 }), query('pageSize').optional().isInt({ min: 1, max: 1000 })],
   };
 }
 

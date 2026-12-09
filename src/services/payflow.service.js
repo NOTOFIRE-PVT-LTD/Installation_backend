@@ -33,9 +33,11 @@ async function assertUnique(config, data, excludeId) {
   }
 }
 
+const MAX_MASTER_PAGE_SIZE = 1000;
+
 async function list(resource, query) {
   const config = getConfig(resource);
-  const { page, pageSize, skip } = buildPagination(query);
+  const { page, pageSize, skip } = buildPagination(query, { maxPageSize: MAX_MASTER_PAGE_SIZE });
   const sort = buildSort(query, ['createdAt', ...Object.keys(config.fields)], { createdAt: -1 });
 
   const filter = {};

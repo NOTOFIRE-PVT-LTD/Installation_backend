@@ -4,8 +4,9 @@ const { computePayflowAmounts } = require('../utils/payflowAmounts');
 const { buildPagination, buildSort, buildPaginatedResult } = require('../utils/pagination');
 const { PayflowPaymentRequest, PayflowFund, PAYMENT_REQUEST_STATUSES } = require('../models/PayflowPaymentRequest.model');
 const { PayflowVendor } = require('../models/Payflow.model');
+const Permission = require('../models/Permission.model');
 const User = require('../models/User.model');
-const { USER_STATUS } = require('../config/constants');
+const { ADMIN_TYPES, USER_STATUS } = require('../config/constants');
 
 // status -> statuses it may move to. Processed / Rejected are terminal.
 const STATUS_TRANSITIONS = {
@@ -87,9 +88,30 @@ async function getById(id, scope = {}) {
   return doc;
 }
 
-// Active users for the "Select user" dropdowns (price / quantity / quality check, purchase owner).
+// Active Super Admins and Payflow-access users for the "Select user" dropdowns
+// (price / quantity / quality check, purchase owner).
+function buildPayflowUserOptionsFilter(payflowUserIds = []) {
+  return {
+    status: USER_STATUS.ACTIVE,
+    portalSource: { $nin: ['pnl', 'leadtrack'] },
+    $or: [
+      { adminType: ADMIN_TYPES.SUPER_ADMIN },
+      { _id: { $in: payflowUserIds } },
+    ],
+  };
+}
+
 async function userOptions() {
-  return User.find({ status: USER_STATUS.ACTIVE }).select('name email').sort({ name: 1 }).lean();
+  const perms = await Permission.find({
+    $or: [{ payflow: true }, { payflowUser: true }],
+  })
+    .select('user')
+    .lean();
+  const payflowUserIds = perms.map((p) => p.user).filter(Boolean);
+  return User.find(buildPayflowUserOptionsFilter(payflowUserIds))
+    .select('name email')
+    .sort({ name: 1 })
+    .lean();
 }
 
 async function nextSrNo() {
@@ -486,6 +508,7 @@ module.exports = {
   list,
   getById,
   userOptions,
+  buildPayflowUserOptionsFilter,
   create,
   changeStatus,
   moveToTrash,
