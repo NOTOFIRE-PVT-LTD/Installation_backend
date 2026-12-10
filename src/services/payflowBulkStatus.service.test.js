@@ -44,8 +44,9 @@ test('getSkipReason enforces STATUS_TRANSITIONS and trash guard', () => {
   assert.match(getSkipReason(null, 'Approved'), /not found/i);
   assert.match(getSkipReason({ status: 'Pending', isDeleted: true }, 'Approved'), /trash/i);
   assert.equal(getSkipReason({ status: 'Pending', isDeleted: false }, 'Approved'), null);
-  assert.match(getSkipReason({ status: 'Pending', isDeleted: false }, 'Processed'), /cannot be moved to Processed/);
+  assert.equal(getSkipReason({ status: 'Pending', isDeleted: false }, 'Processed'), null);
   assert.equal(getSkipReason({ status: 'Approved', isDeleted: false }, 'Processed'), null);
+  assert.match(getSkipReason({ status: 'Approved', isDeleted: false }, 'Approved'), /cannot be moved to Approved/);
   assert.match(getSkipReason({ status: 'Processed', isDeleted: false }, 'Rejected'), /cannot be moved/);
 });
 
@@ -74,12 +75,12 @@ test('bulkChangeStatus updates eligible docs and skips ineligible ones', async (
 
 test('bulkChangeStatus throws 400 when zero selected requests are eligible', async () => {
   const originalFind = PayflowPaymentRequest.find;
-  PayflowPaymentRequest.find = async () => [makeDoc(ID_A, 4348, 'Pending')];
+  PayflowPaymentRequest.find = async () => [makeDoc(ID_A, 4348, 'Processed')];
 
   try {
     await assert.rejects(
-      () => bulkChangeStatus({ ids: [ID_A], status: 'Processed' }, ACTOR),
-      /cannot be moved to Processed/
+      () => bulkChangeStatus({ ids: [ID_A], status: 'Approved' }, ACTOR),
+      /cannot be moved to Approved/
     );
   } finally {
     PayflowPaymentRequest.find = originalFind;

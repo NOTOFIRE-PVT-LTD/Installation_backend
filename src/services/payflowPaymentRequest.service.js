@@ -10,10 +10,10 @@ const { ADMIN_TYPES, USER_STATUS } = require('../config/constants');
 
 // status -> statuses it may move to. Processed / Rejected are terminal.
 const STATUS_TRANSITIONS = {
-  Pending: ['Approved', 'Rejected', 'Query', 'Postponed'],
-  Query: ['Pending', 'Approved', 'Rejected', 'Postponed'],
-  Postponed: ['Pending', 'Approved', 'Rejected'],
-  Approved: ['Processed', 'Rejected', 'Postponed'],
+  Pending: ['Approved', 'Processed', 'Rejected', 'Query', 'Postponed'],
+  Query: ['Pending', 'Approved', 'Processed', 'Rejected', 'Postponed'],
+  Postponed: ['Pending', 'Approved', 'Processed', 'Rejected', 'Query'],
+  Approved: ['Processed', 'Rejected', 'Postponed', 'Query'],
   Processed: [],
   Rejected: [],
 };

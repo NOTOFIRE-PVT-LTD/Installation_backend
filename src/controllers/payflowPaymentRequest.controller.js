@@ -1,5 +1,6 @@
 const service = require('../services/payflowPaymentRequest.service');
 const bulkStatusService = require('../services/payflowBulkStatus.service');
+const updateService = require('../services/payflowPaymentRequestUpdate.service');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess } = require('../utils/ApiResponse');
 
@@ -44,6 +45,11 @@ module.exports = {
   create: asyncHandler(async (req, res) => {
     const doc = await service.create(req.body, req.user);
     sendSuccess(res, { statusCode: 201, message: 'Payment request created', data: doc });
+  }),
+  update: asyncHandler(async (req, res) => {
+    const doc = await updateService.updatePending(req.params.id, req.body, req.user, scopeOf(req), service.getById);
+    const allowedStatuses = req.payflowAccess === 'user' || doc.isDeleted ? [] : service.STATUS_TRANSITIONS[doc.status];
+    sendSuccess(res, { message: 'Payment request updated', data: { ...doc.toObject(), allowedStatuses } });
   }),
   changeStatus: asyncHandler(async (req, res) => {
     const doc = await service.changeStatus(req.params.id, req.body, req.user);

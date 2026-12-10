@@ -36,9 +36,7 @@ const createRules = [
   personRule('purchaseOwner', 'Purchase owner'),
   body('amount').isFloat({ gt: 0 }).withMessage('Payment amount must be greater than 0').toFloat(),
   body('totalOutstanding')
-    .exists({ values: 'null' })
-    .notEmpty()
-    .withMessage('Total outstanding amount is required')
+    .if((v) => v !== '' && v != null)
     .isFloat({ min: 0 })
     .withMessage('Total outstanding amount must be 0 or greater')
     .toFloat(),
@@ -87,6 +85,7 @@ router.patch('/bulk-status', adminOnly, validate(bulkStatusRules), controller.bu
 router.get('/', validate(listRules), controller.list);
 router.post('/', validate(createRules), controller.create);
 router.get('/:id', validate([idParam]), controller.getById);
+router.put('/:id', validate([idParam, ...createRules]), controller.update);
 router.patch('/:id/status', adminOnly, validate(statusRules), controller.changeStatus);
 router.delete('/:id', adminOnly, validate([idParam]), controller.moveToTrash);
 router.post('/:id/restore', adminOnly, validate([idParam]), controller.restoreFromTrash);
