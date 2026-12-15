@@ -57,7 +57,7 @@ const parseItems = [
     .trim()
     .notEmpty()
     .withMessage('PDF text is required')
-    .isLength({ max: 200000 })
+    .isLength({ max: 500000 })
     .withMessage('PDF text is too large'),
 ];
 

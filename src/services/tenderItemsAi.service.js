@@ -1,11 +1,64 @@
 const ApiError = require('../utils/ApiError');
 
 const MAX_TEXT_CHARS = 120_000;
+// Stay well below Nginx's default 60s proxy_read_timeout on /ws-api/.
+const TOTAL_AI_BUDGET_MS = 45_000;
+const PER_ATTEMPT_TIMEOUT_MS = 18_000;
+
+const FAST_GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+];
+// Models observed hanging >60s or returning frequent 503s on large tender payloads.
+const SLOW_OR_UNSTABLE_GEMINI_MODELS = new Set([
+  'gemini-3.6-flash',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash',
+  'gemini-3.7-flash',
+]);
+
+function buildGeminiModelList(configuredRaw = process.env.GEMINI_MODEL) {
+  const configured = String(configuredRaw || '')
+    .trim()
+    .replace(/^models\//, '');
+  const ordered =
+    configured && !SLOW_OR_UNSTABLE_GEMINI_MODELS.has(configured)
+      ? [configured, ...FAST_GEMINI_MODELS, 'gemini-3.7-flash', 'gemini-3.6-flash']
+      : [...FAST_GEMINI_MODELS, configured, 'gemini-3.7-flash'];
+  return [...new Set(ordered)].filter((m) => m && !m.startsWith('gemini-2.5'));
+}
 
 function trimPdfText(text) {
   const raw = String(text || '').replace(/\u0000/g, '').trim();
   if (!raw) throw new ApiError(400, 'PDF text is empty');
   if (raw.length <= MAX_TEXT_CHARS) return raw;
+
+  // Prefer keeping pages with table columns (" | ") or item/LOA keywords when a tender PDF is huge.
+  const pageChunks = raw.split(/(?=^--- Page \d+ ---$)/m).filter(Boolean);
+  if (pageChunks.length > 1) {
+    const scored = pageChunks.map((chunk, idx) => {
+      const pipeCount = (chunk.match(/\|/g) || []).length;
+      const hasItemHints = /\b(item|qty|quantity|amount|bid|advt|schedule|loa|acceptance)\b/i.test(chunk);
+      const score = pipeCount * 3 + (hasItemHints ? 10 : 0) + (idx === 0 ? 20 : 0);
+      return { idx, chunk, score };
+    });
+    const picked = new Set();
+    let total = 0;
+    for (const entry of [...scored].sort((a, b) => b.score - a.score || a.idx - b.idx)) {
+      if (total + entry.chunk.length + 2 > MAX_TEXT_CHARS) continue;
+      picked.add(entry.idx);
+      total += entry.chunk.length + 2;
+    }
+    if (picked.size > 0) {
+      const merged = scored
+        .filter((e) => picked.has(e.idx))
+        .map((e) => e.chunk.trim())
+        .join('\n\n');
+      if (merged.length > 0) return `${merged}\n\n[Truncated non-item pages for length]`;
+    }
+  }
+
   return `${raw.slice(0, MAX_TEXT_CHARS)}\n\n[Truncated for length]`;
 }
 
@@ -106,46 +159,62 @@ Rules:
 - Do not invent items that are not in the text.
 - Keep duplicate product rows if the PDF lists them separately (do not merge).`;
 
-async function callGemini(text, apiKey) {
-  const configuredModel = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim().replace(/^models\//, '');
-  const modelsToTry = [
-    ...new Set([
-      configuredModel,
-      'gemini-3.5-flash-lite',
-      'gemini-flash-lite-latest',
-      'gemini-3.8-flash',
-      'gemini-3.7-flash',
-      'gemini-3.1-flash-lite',
-      'gemini-3.6-flash',
-      'gemini-3.5-flash',
-    ]),
-  ].filter((m) => m && !m.startsWith('gemini-2.5'));
+async function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(100, timeoutMs));
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callGemini(text, apiKey, opts = {}) {
+  const totalBudgetMs = opts.totalBudgetMs ?? TOTAL_AI_BUDGET_MS;
+  const perAttemptMs = opts.perAttemptTimeoutMs ?? PER_ATTEMPT_TIMEOUT_MS;
+  const deadline = Date.now() + totalBudgetMs;
+  const modelsToTry = buildGeminiModelList(opts.configuredModel);
 
   let lastError = null;
-  for (const model of modelsToTry) {
+  let sawTimeout = false;
+
+  for (let i = 0; i < modelsToTry.length; i += 1) {
+    const model = modelsToTry[i];
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || (i > 0 && remaining < 1000)) break;
+
+    const attemptTimeout = Math.min(perAttemptMs, remaining);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: `${SYSTEM_PROMPT}\n\nPDF TEXT:\n${text}` }],
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: `${SYSTEM_PROMPT}\n\nPDF TEXT:\n${text}` }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 16384,
+              responseMimeType: 'application/json',
             },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 16384,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
+          }),
+        },
+        attemptTimeout
+      );
 
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        lastError = new ApiError(502, payload?.error?.message || `Gemini request failed (${response.status})`);
+        const msg = payload?.error?.message || `Gemini request failed (${response.status})`;
+        if (response.status === 401 || response.status === 403) {
+          throw new ApiError(502, msg);
+        }
+        lastError = new ApiError(502, msg);
         continue;
       }
 
@@ -162,31 +231,56 @@ async function callGemini(text, apiKey) {
       }
       return extractJsonObject(content);
     } catch (err) {
-      lastError = err instanceof ApiError ? err : new ApiError(502, err?.message || `Gemini request failed (${model})`);
+      if (err?.name === 'AbortError') {
+        sawTimeout = true;
+        lastError = new ApiError(504, `Gemini request timed out (${model})`);
+      } else {
+        lastError = err instanceof ApiError ? err : new ApiError(502, err?.message || `Gemini request failed (${model})`);
+        if (err instanceof ApiError && /API key|permission|unauthorized|forbidden/i.test(err.message)) {
+          throw err;
+        }
+      }
       continue;
     }
+  }
+
+  if (sawTimeout && (!lastError || lastError.statusCode === 504)) {
+    throw new ApiError(504, 'AI PDF extraction timed out. Please try again.');
   }
   throw lastError || new ApiError(502, 'Gemini request failed');
 }
 
-async function callOpenAi(text, apiKey) {
+async function callOpenAi(text, apiKey, opts = {}) {
   const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.1,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: `PDF TEXT:\n${text}` },
-      ],
-    }),
-  });
+  const timeoutMs = opts.totalBudgetMs ?? TOTAL_AI_BUDGET_MS;
+  let response;
+  try {
+    response = await fetchWithTimeout(
+      'https://api.openai.com/v1/chat/completions',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: `PDF TEXT:\n${text}` },
+          ],
+        }),
+      },
+      timeoutMs
+    );
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new ApiError(504, 'AI PDF extraction timed out. Please try again.');
+    }
+    throw new ApiError(502, err?.message || 'OpenAI request failed');
+  }
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -200,7 +294,7 @@ async function callOpenAi(text, apiKey) {
 /**
  * Uses Gemini (preferred) or OpenAI to turn tender PDF plain text into item rows.
  */
-async function parseTenderItemsWithAi(pdfText) {
+async function parseTenderItemsWithAi(pdfText, opts = {}) {
   const text = trimPdfText(pdfText);
   const geminiKey = String(process.env.GEMINI_API_KEY || '').trim();
   const openAiKey = String(process.env.OPENAI_API_KEY || '').trim();
@@ -212,7 +306,7 @@ async function parseTenderItemsWithAi(pdfText) {
     );
   }
 
-  const parsed = geminiKey ? await callGemini(text, geminiKey) : await callOpenAi(text, openAiKey);
+  const parsed = geminiKey ? await callGemini(text, geminiKey, opts) : await callOpenAi(text, openAiKey, opts);
   const items = normalizeItems(parsed.items);
   if (!items.length) {
     throw new ApiError(400, 'AI could not find any item rows in that PDF.');
@@ -232,4 +326,6 @@ async function parseTenderItemsWithAi(pdfText) {
 
 module.exports = {
   parseTenderItemsWithAi,
+  buildGeminiModelList,
+  trimPdfText,
 };
