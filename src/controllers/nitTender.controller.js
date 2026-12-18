@@ -16,7 +16,10 @@ const options = asyncHandler(async (req, res) => {
 });
 
 const parseItemsFromPdfText = asyncHandler(async (req, res) => {
-  const result = await tenderItemsAiService.parseTenderItemsWithAi(req.body?.text);
+  const result = await tenderItemsAiService.parseTenderItemsWithAi({
+    text: req.body?.text,
+    images: req.body?.images,
+  });
   sendSuccess(res, { message: 'Tender items extracted', data: result });
 });
 

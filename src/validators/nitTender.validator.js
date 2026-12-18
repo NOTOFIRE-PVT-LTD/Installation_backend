@@ -50,15 +50,43 @@ const list = [
   query('search').optional().trim(),
 ];
 
+const MAX_SCAN_IMAGES = 12;
+const MAX_SINGLE_IMAGE_CHARS = 2_500_000;
+const MAX_TOTAL_IMAGE_CHARS = 8_000_000;
+
+function validateParseItemsPayload(value) {
+  const text = typeof value?.text === 'string' ? value.text.trim() : '';
+  const images = Array.isArray(value?.images) ? value.images : [];
+  if (!text && images.length === 0) {
+    throw new Error('PDF text or scanned PDF page images are required');
+  }
+  const totalChars = images.reduce(
+    (sum, img) => sum + (typeof img === 'string' ? img.length : 0),
+    0
+  );
+  if (totalChars > MAX_TOTAL_IMAGE_CHARS) {
+    throw new Error('Scanned PDF page images are too large to parse at once');
+  }
+  return true;
+}
+
 const parseItems = [
   body('text')
+    .optional({ nullable: true })
     .isString()
-    .withMessage('PDF text is required')
-    .trim()
-    .notEmpty()
-    .withMessage('PDF text is required')
+    .withMessage('PDF text must be a string')
     .isLength({ max: 500000 })
     .withMessage('PDF text is too large'),
+  body('images')
+    .optional({ nullable: true })
+    .isArray({ max: MAX_SCAN_IMAGES })
+    .withMessage(`At most ${MAX_SCAN_IMAGES} scanned PDF pages can be parsed at once`),
+  body('images.*')
+    .isString()
+    .withMessage('Each scanned PDF page must be a base64 image string')
+    .isLength({ min: 32, max: MAX_SINGLE_IMAGE_CHARS })
+    .withMessage('A scanned PDF page image is invalid or too large'),
+  body().custom(validateParseItemsPayload),
 ];
 
 module.exports = { create, update, idParam, list, parseItems };

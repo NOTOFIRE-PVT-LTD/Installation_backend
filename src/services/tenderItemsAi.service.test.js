@@ -137,4 +137,107 @@ describe('tenderItemsAi.service', () => {
     assert.ok(trimmed.includes('CO2 - 6.5 Kg'));
     assert.ok(trimmed.includes('LETTER OF ACCEPTANCE'));
   });
+
+  it('extracts items from scanned PDF page images via Gemini inlineData', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    delete process.env.OPENAI_API_KEY;
+
+    let sentBody = null;
+    global.fetch = async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      items: [{ itemName: 'Supply of Multi Sensor Detector', quantity: 40, amount: 180000 }],
+                      amountUnit: '',
+                      notes: 'Read from scanned page',
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const res = await parseTenderItemsWithAi({
+      text: '',
+      images: ['data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD='],
+    });
+    assert.equal(res.usedOcr, true);
+    assert.equal(res.provider, 'gemini');
+    assert.equal(res.items[0].itemName, 'Multi Sensor Detector');
+    assert.equal(res.items[0].quantity, 40);
+    const parts = sentBody.contents[0].parts;
+    assert.equal(parts.length, 2);
+    assert.equal(parts[1].inlineData.mimeType, 'image/jpeg');
+    assert.equal(parts[1].inlineData.data, '/9j/4AAQSkZJRgABAQAAAQABAAD=');
+  });
+
+  it('extracts items from scanned PDF page images via OpenAI vision fallback', async () => {
+    delete process.env.GEMINI_API_KEY;
+    process.env.OPENAI_API_KEY = 'test-openai-key';
+
+    let sentBody = null;
+    global.fetch = async (_url, init) => {
+      sentBody = JSON.parse(init.body);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [{ itemName: 'Hooter', quantity: 12, amount: 36000 }],
+                  amountUnit: '',
+                  notes: '',
+                }),
+              },
+            },
+          ],
+        }),
+      };
+    };
+
+    const res = await parseTenderItemsWithAi({
+      text: '--- Page 1 ---\nCover Page',
+      images: ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'],
+    });
+    assert.equal(res.usedOcr, true);
+    assert.equal(res.provider, 'openai');
+    assert.equal(res.items[0].itemName, 'Hooter');
+    const userContent = sentBody.messages[1].content;
+    assert.equal(Array.isArray(userContent), true);
+    assert.equal(userContent[1].type, 'image_url');
+    assert.equal(
+      userContent[1].image_url.url,
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB'
+    );
+  });
+
+  it('rejects requests with neither PDF text nor scanned images', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    await assert.rejects(
+      () => parseTenderItemsWithAi({ text: '   ', images: [] }),
+      (err) => err.statusCode === 400
+    );
+  });
+
+  it('rejects more than 12 scanned PDF page images', async () => {
+    process.env.GEMINI_API_KEY = 'test-key';
+    const images = Array.from({ length: 13 }, () => 'data:image/jpeg;base64,/9j/4AAQSkZJRg==');
+    await assert.rejects(
+      () => parseTenderItemsWithAi({ text: '', images }),
+      (err) => err.statusCode === 400 && /max 12/i.test(err.message)
+    );
+  });
 });
