@@ -6,6 +6,22 @@ const dateFields = ['installationStartDate', 'installationEndDate', 'dateOfCommi
 
 const textFields = ['invoiceNoDateSupply', 'installationInvoice', 'loaNo', 'workName', 'reasonForDelay', 'supervisorName'];
 
+function validateOptionalUrl(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) return true;
+  if (raw.length > 2048) throw new Error('Link is too long');
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error('Checklist Storage must be a valid link (e.g. https://drive.google.com/...)');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Checklist Storage link must start with http:// or https://');
+  }
+  return true;
+}
+
 const jsonFields = ['totalUnits', 'loaItems', 'railwayOfficers', 'additionalOfficers', 'notofireContact', 'installerRatings'];
 
 const create = [
@@ -39,6 +55,7 @@ const create = [
   ...dateFields.map((field) => body(field).optional({ checkFalsy: true }).isISO8601().withMessage(`${field} must be a valid date`)),
   ...jsonFields.map((field) => body(field).optional()),
   body('checklistReceived').optional().isBoolean().toBoolean(),
+  body('checklistStorageLink').optional({ nullable: true }).trim().custom(validateOptionalUrl),
   body('bonusPercentOverride').optional({ checkFalsy: true }).isFloat({ min: 0, max: 100 }),
 ];
 
@@ -77,6 +94,7 @@ const update = [
   ...dateFields.map((field) => body(field).optional({ checkFalsy: true }).isISO8601()),
   ...jsonFields.map((field) => body(field).optional()),
   body('checklistReceived').optional().isBoolean().toBoolean(),
+  body('checklistStorageLink').optional({ nullable: true }).trim().custom(validateOptionalUrl),
   body('bonusPercentOverride').optional({ checkFalsy: true }).isFloat({ min: 0, max: 100 }),
 ];
 

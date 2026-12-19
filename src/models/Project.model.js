@@ -143,6 +143,7 @@ const projectSchema = new Schema(
     balancePayment: { type: Number, default: 0 },
     dateOfPayment: { type: Date, default: null },
     checklistPdf: { type: mediaSchema, default: null },
+    checklistStorageLink: { type: String, default: '', trim: true },
     commissioningVideos: { type: [mediaSchema], default: [] },
     installationInvoiceDoc: { type: mediaSchema, default: null },
     supplyInvoiceDoc: { type: mediaSchema, default: null },

@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { applyStationFields, normalizeClaimRequests } = require('./project.addStation');
+const { pickFields, sanitizeProjectForUser } = require('./project.sanitizeProjectForUser');
+const { ROLES } = require('../config/constants');
 
 test('applyStationFields populates text, number, date, json fields and claim TDS without ReferenceError', () => {
   const station = { name: 'Initial' };
@@ -27,4 +29,17 @@ test('normalizeClaimRequests applies 2% TDS deduction', () => {
   assert.equal(entry.amountRequested, 50000);
   assert.equal(entry.amountAfterTds, 49000);
   assert.equal(entry.amountCleared, 10000);
+});
+
+test('pickFields and sanitizeProjectForUser preserve checklistStorageLink', () => {
+  const link = 'https://drive.google.com/drive/folders/1AbC_dEf?usp=sharing';
+  const picked = pickFields({ projectName: 'Alpha', checklistStorageLink: link }, { isAdmin: true });
+  assert.equal(picked.checklistStorageLink, link);
+
+  const sanitizedForInstaller = sanitizeProjectForUser(
+    { projectName: 'Alpha', checklistStorageLink: link, installerRatings: { qualityOfWork: 5 } },
+    { role: ROLES.USER }
+  );
+  assert.equal(sanitizedForInstaller.checklistStorageLink, link);
+  assert.equal(sanitizedForInstaller.installerRatings, undefined);
 });

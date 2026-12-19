@@ -36,6 +36,7 @@ const TEXT_FIELDS = [
   'workName',
   'reasonForDelay',
   'supervisorName',
+  'checklistStorageLink',
 ];
 const NUMBER_FIELDS = [
   'cableUsed',
