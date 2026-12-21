@@ -1,7 +1,8 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const { calculateWarrantyStatus } = require('./warranty');
-const { canTransitionStatus } = require('./statusFlow');
+const { canTransitionStatus, normalizeStatus } = require('./statusFlow');
+const { refId } = require('../services/complaintUpdateHelper');
 
 describe('Warranty Status Calculation', () => {
   test('returns IN_WARRANTY for unit dispatched 6 months ago', () => {
@@ -65,6 +66,20 @@ describe('Complaint Status Lifecycle Transitions', () => {
 
   test('allows RESOLVED -> REOPENED', () => {
     assert.equal(canTransitionStatus('RESOLVED', 'REOPENED').allowed, true);
+  });
+
+  test('treats legacy Resolved and RESOLVED as the same status', () => {
+    assert.equal(normalizeStatus('Resolved'), 'RESOLVED');
+    assert.equal(canTransitionStatus('Resolved', 'RESOLVED').allowed, true);
+    assert.equal(canTransitionStatus('Resolved', 'REOPENED').allowed, true);
+  });
+});
+
+describe('Complaint assignee ids', () => {
+  test('reads ids from populated assignees and raw ids', () => {
+    assert.equal(refId({ _id: 'abc123', name: 'Keshav' }), 'abc123');
+    assert.equal(refId('abc123'), 'abc123');
+    assert.equal(refId(null), '');
   });
 });
 

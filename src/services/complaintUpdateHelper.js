@@ -7,6 +7,13 @@ const {
   canTransitionStatus,
   dueAtFor,
 } = require('./complaintHelpers');
+const { normalizeStatus } = require('../utils/statusFlow');
+
+function refId(value) {
+  if (value == null || value === '') return '';
+  if (typeof value === 'object') return String(value._id || value.id || '');
+  return String(value);
+}
 
 function applyScalarFields(complaint, data, changes) {
   const fields = [
@@ -41,19 +48,19 @@ function pushAssignHistory(complaint, prevAssigned, engUser, data, currentUser, 
 }
 
 async function applyAssignedUpdate(complaint, data, currentUser, changes, now) {
-  if (data.assignedTo === undefined || String(data.assignedTo) === String(complaint.assignedTo)) return;
+  if (data.assignedTo === undefined || refId(data.assignedTo) === refId(complaint.assignedTo)) return;
   let engUser = null;
   if (data.assignedTo) {
-    engUser = await User.findById(data.assignedTo);
+    engUser = await User.findById(refId(data.assignedTo));
     if (!engUser || !isAssignableEngineer(engUser)) {
       throw new ApiError(400, 'Tickets can only be assigned to field engineers.');
     }
   }
-  const prevAssigned = complaint.assignedTo;
+  const prevAssigned = refId(complaint.assignedTo) || null;
   const fromStatus = complaint.status;
-  complaint.assignedTo = data.assignedTo || null;
+  complaint.assignedTo = data.assignedTo ? refId(data.assignedTo) : null;
   complaint.assignedAt = data.assignedTo ? now : null;
-  if (data.assignedTo && ['NEW', 'ACKNOWLEDGED', 'Open'].includes(fromStatus)) {
+  if (data.assignedTo && ['NEW', 'ACKNOWLEDGED', 'OPEN'].includes(normalizeStatus(fromStatus))) {
     complaint.status = 'ASSIGNED';
     complaint.isAcknowledged = true;
     complaint.statusHistory.push({
@@ -67,32 +74,50 @@ async function applyAssignedUpdate(complaint, data, currentUser, changes, now) {
 }
 
 async function applyStatusUpdate(complaint, data, currentUser, changes, now) {
-  if (data.status === undefined || data.status === complaint.status) return;
-  const check = canTransitionStatus(complaint.status, data.status, currentUser?.role, currentUser?.adminType);
+  if (data.status === undefined) return;
+  const nextStatus = normalizeStatus(data.status);
+  const prevStatus = complaint.status;
+  if (!nextStatus || nextStatus === normalizeStatus(prevStatus)) {
+    if (nextStatus) complaint.status = nextStatus;
+    return;
+  }
+  const check = canTransitionStatus(prevStatus, nextStatus, currentUser?.role, currentUser?.adminType);
   if (!check.allowed) throw new ApiError(400, check.reason);
 
-  const prevStatus = complaint.status;
-  complaint.status = data.status;
-  changes.push(`Status: ${prevStatus} -> ${data.status}`);
+  complaint.status = nextStatus;
+  changes.push(`Status: ${prevStatus} -> ${nextStatus}`);
 
-  if (data.status === 'PENDING') {
+  if (nextStatus === 'PENDING') {
     complaint.pendingRemark = data.pendingRemark || data.note || '';
     complaint.pendingRemarkAt = now;
     complaint.pendingRemarkBy = currentUser?.name || '';
   }
 
   complaint.statusHistory.push({
-    fromStatus: prevStatus, toStatus: data.status,
+    fromStatus: prevStatus,       toStatus: nextStatus,
     changedBy: currentUser?._id || null, changedByName: currentUser?.name || 'Staff',
-    reason: data.pendingRemark || data.note || `Status updated to ${data.status}`,
+    reason: data.pendingRemark || data.note || `Status updated to ${nextStatus}`,
     timestamp: now,
   });
   complaint.activityLogs.push({
     actor: currentUser?._id || null, actorName: currentUser?.name || 'Staff',
     action: 'STATUS_CHANGED',
-    description: `Status ${prevStatus} → ${data.status}`,
-    oldValue: prevStatus, newValue: data.status, timestamp: now,
+    description: `Status ${prevStatus} → ${nextStatus}`,
+    oldValue: prevStatus, newValue: nextStatus, timestamp: now,
   });
+}
+
+function applyNote(complaint, data, currentUser, changes) {
+  const note = String(data.note || '').trim();
+  if (!note) return;
+  complaint.comments.push({
+    author: currentUser?._id || null,
+    authorName: currentUser?.name || 'Staff',
+    authorRole: currentUser?.role || '',
+    content: note,
+    visibility: 'INTERNAL',
+  });
+  changes.push('Note added');
 }
 
 function applySerialAndPriority(complaint, data, changes, now) {
@@ -129,6 +154,7 @@ async function update(id, data, currentUser) {
   await applyAssignedUpdate(complaint, data, currentUser, changes, now);
   await applyStatusUpdate(complaint, data, currentUser, changes, now);
   applyResolutionNotes(complaint, data, currentUser, changes, now);
+  applyNote(complaint, data, currentUser, changes);
 
   if (Array.isArray(data.photos)) {
     complaint.photos = data.photos;
@@ -142,7 +168,8 @@ async function update(id, data, currentUser) {
       timestamp: now,
     });
   }
-  return complaint.save();
+  // Legacy tickets can carry enum values that are no longer writable; don't block unrelated edits.
+  return complaint.save({ validateModifiedOnly: true });
 }
 
-module.exports = { update };
+module.exports = { update, refId };

@@ -11,7 +11,7 @@ function errorHandler(err, req, res, next) {
     // Mongoose schema validation error
     statusCode = 400;
     errors = Object.values(err.errors).map((e) => e.message);
-    message = 'Validation failed';
+    message = errors.length ? errors.join(' ') : 'Validation failed';
   } else if (err.name === 'CastError') {
     statusCode = 400;
     message = `Invalid value for field "${err.path}"`;
