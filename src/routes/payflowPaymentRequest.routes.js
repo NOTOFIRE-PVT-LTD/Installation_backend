@@ -81,6 +81,7 @@ router.post(
   controller.addFund
 );
 router.get('/user-options', controller.userOptions);
+router.get('/description-history', controller.descriptionHistory);
 router.patch('/bulk-status', adminOnly, validate(bulkStatusRules), controller.bulkChangeStatus);
 router.get('/', validate(listRules), controller.list);
 router.post('/', validate(createRules), controller.create);

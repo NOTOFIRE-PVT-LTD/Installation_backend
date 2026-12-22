@@ -1,6 +1,7 @@
 const service = require('../services/payflowPaymentRequest.service');
 const bulkStatusService = require('../services/payflowBulkStatus.service');
 const updateService = require('../services/payflowPaymentRequestUpdate.service');
+const descriptionHistoryService = require('../services/payflowDescriptionHistory.service');
 const asyncHandler = require('../utils/asyncHandler');
 const { sendSuccess } = require('../utils/ApiResponse');
 
@@ -20,6 +21,10 @@ module.exports = {
   }),
   userOptions: asyncHandler(async (req, res) => {
     sendSuccess(res, { message: 'Users fetched', data: await service.userOptions() });
+  }),
+  descriptionHistory: asyncHandler(async (req, res) => {
+    const data = await descriptionHistoryService.listDescriptionHistory(scopeOf(req), { limit: req.query.limit });
+    sendSuccess(res, { message: 'Item description history fetched', data });
   }),
   stats: asyncHandler(async (req, res) => {
     sendSuccess(res, { message: 'Payment request stats fetched', data: await service.stats() });
