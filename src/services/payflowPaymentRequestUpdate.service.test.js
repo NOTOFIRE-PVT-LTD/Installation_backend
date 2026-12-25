@@ -58,6 +58,7 @@ test('updatePending updates fields, recalculates balance, and appends history', 
         bankName: 'HDFC Bank',
         paymentMode: 'NEFT',
         payAgainst: 'Tax Invoice',
+        creditDays: 45,
         priority: 'High',
         totalOutstanding: 5600,
         amount: 45000,
@@ -74,6 +75,7 @@ test('updatePending updates fields, recalculates balance, and appends history', 
     assert.equal(updated.company, 'ATCL');
     assert.equal(updated.branch, 'UK');
     assert.equal(updated.vendor, 'NEW VENDOR');
+    assert.equal(updated.creditDays, 45);
     assert.equal(updated.totalOutstanding, 5600);
     assert.equal(updated.amount, 45000);
     assert.equal(updated.balanceAmount, -39400);

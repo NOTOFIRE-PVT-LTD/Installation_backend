@@ -1,5 +1,5 @@
-const ExcelJS = require('exceljs');
 const ApiError = require('../utils/ApiError');
+const { buildPaymentsExcelBuffer } = require('./payflowExportWorkbook.service');
 const { computePayflowAmounts } = require('../utils/payflowAmounts');
 const { buildPagination, buildSort, buildPaginatedResult } = require('../utils/pagination');
 const { PayflowPaymentRequest, PayflowFund, PAYMENT_REQUEST_STATUSES } = require('../models/PayflowPaymentRequest.model');
@@ -159,6 +159,7 @@ async function create(body, actor) {
     // Never trust a client-supplied balance.
     balanceAmount,
     payAgainst: body.payAgainst,
+    creditDays: body.creditDays === '' || body.creditDays == null ? undefined : Number(body.creditDays),
     bankName: body.bankName,
     paymentMode: body.paymentMode,
     amount,
@@ -378,130 +379,7 @@ async function exportWorkbook(query) {
   }
 
   const totalFund = fundAgg[0]?.total || 0;
-  const totalPayments = rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const netAvailable = totalFund - totalPayments;
-
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Payments');
-
-  ws.columns = [
-    { key: 'srNo', width: 9 },
-    { key: 'company', width: 14 },
-    { key: 'vendor', width: 34 },
-    { key: 'accountNo', width: 22 },
-    { key: 'ifsc', width: 16 },
-    { key: 'amount', width: 14 },
-    { key: 'totalOutstanding', width: 14 },
-    { key: 'description', width: 40 },
-    { key: 'itemType', width: 16 },
-    { key: 'urgency', width: 12 },
-    { key: 'department', width: 16 },
-    { key: 'endUse', width: 16 },
-    { key: 'payAgainst', width: 16 },
-    { key: 'status', width: 12 },
-    { key: 'requestedBy', width: 18 },
-    { key: 'valueDate', width: 14 },
-  ];
-
-  // Rows 1-3: Top summary block
-  const r1 = ws.addRow(['Total Fund', totalFund]);
-  r1.getCell(1).font = { bold: true };
-  r1.getCell(2).numFmt = '#,##0';
-
-  const r2 = ws.addRow(['Total Payments', totalPayments]);
-  r2.getCell(1).font = { bold: true };
-  r2.getCell(2).numFmt = '#,##0';
-
-  const r3 = ws.addRow(['Net Available', netAvailable]);
-  r3.getCell(1).font = { bold: true };
-  r3.getCell(2).numFmt = '#,##0';
-  r3.getCell(2).font = {
-    bold: true,
-    color: { argb: netAvailable < 0 ? 'FFFF0000' : 'FF15803D' },
-  };
-
-  // Row 4: Blank row
-  ws.addRow([]);
-
-  // Row 5: Table header row
-  const headers = [
-    'SR NO',
-    'COMP',
-    'PARTY',
-    'ACCOUNTNO',
-    'IFSC',
-    'AMOUNT',
-    'Tota O/s',
-    'DESCRIPION',
-    'Item Type',
-    'Urgency',
-    'Department',
-    'End Use',
-    'Pay Agst',
-    'Status',
-    'Requested by',
-    'Value Date',
-  ];
-  const head = ws.addRow(headers);
-  head.eachCell((cell) => {
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1D3BFF' } };
-  });
-
-  const formatDateDdMmYyyy = (d) => {
-    if (!d) return '';
-    const date = new Date(d);
-    if (Number.isNaN(date.getTime())) return '';
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
-  };
-
-  const formatPayAgainst = (val) => {
-    if (!val) return '';
-    return String(val).replace(/_/g, ' ');
-  };
-
-  const URGENCY_COLORS = {
-    High: 'FFD32F2F',
-    Medium: 'FFED6C02',
-    Low: 'FF2E7D32',
-  };
-
-  rows.forEach((r, idx) => {
-    const vLookup = r.vendor ? vendorMap.get(r.vendor.trim().toUpperCase()) : null;
-    const accountNo = r.vendorAccountNumber || vLookup?.accountNumber || '';
-    const ifsc = r.vendorIfsc || vLookup?.ifscCode || '';
-    const urgency = r.priority || 'Medium';
-
-    const row = ws.addRow({
-      srNo: idx + 1,
-      company: r.company || '',
-      vendor: r.vendor || '',
-      accountNo: accountNo ? String(accountNo) : '',
-      ifsc: ifsc ? String(ifsc) : '',
-      amount: Number(r.amount) || 0,
-      totalOutstanding: Number(r.totalOutstanding) || 0,
-      description: r.description || '',
-      itemType: r.itemType || '',
-      urgency,
-      department: r.department && r.department.trim() ? r.department.trim() : 'N/A',
-      endUse: r.endUse && r.endUse.trim() ? r.endUse.trim() : 'N/A',
-      payAgainst: formatPayAgainst(r.payAgainst),
-      status: r.status || '',
-      requestedBy: r.requestedBy?.name || 'N/A',
-      valueDate: formatDateDdMmYyyy(r.requestDate || r.createdAt),
-    });
-
-    const urgencyCell = row.getCell('urgency');
-    const urgencyBg = URGENCY_COLORS[urgency];
-    if (urgencyBg) {
-      urgencyCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: urgencyBg } };
-      urgencyCell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    }
-    urgencyCell.alignment = { horizontal: 'center' };
-  });
-
-  return wb.xlsx.writeBuffer();
+  return buildPaymentsExcelBuffer({ rows, totalFund, vendorMap });
 }
 
 module.exports = {

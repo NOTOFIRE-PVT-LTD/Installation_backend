@@ -2,7 +2,11 @@ const express = require('express');
 const { body, param, query } = require('express-validator');
 const controller = require('../controllers/payflowPaymentRequest.controller');
 const validate = require('../middlewares/validate.middleware');
-const { PAYMENT_REQUEST_STATUSES, PAYMENT_PRIORITIES } = require('../models/PayflowPaymentRequest.model');
+const {
+  PAYMENT_REQUEST_STATUSES,
+  PAYMENT_PRIORITIES,
+  CREDIT_DAYS_OPTIONS,
+} = require('../models/PayflowPaymentRequest.model');
 const ApiError = require('../utils/ApiError');
 
 const router = express.Router();
@@ -41,6 +45,12 @@ const createRules = [
     .withMessage('Total outstanding amount must be 0 or greater')
     .toFloat(),
   body('cpp').optional({ values: 'falsy' }).isFloat({ min: 0 }).withMessage('CPP must be a number of days'),
+  body('creditDays')
+    .optional({ values: 'falsy' })
+    .isInt()
+    .toInt()
+    .isIn(CREDIT_DAYS_OPTIONS)
+    .withMessage('Credit days must be 15, 30, 45, or 60'),
   body('priority').optional().isIn(PAYMENT_PRIORITIES).withMessage('Invalid priority'),
   body('bills').isArray({ min: 1 }).withMessage('At least one bill is required'),
   body('bills.*.billNumber').trim().notEmpty().withMessage('Bill number is required'),

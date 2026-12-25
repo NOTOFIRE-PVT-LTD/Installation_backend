@@ -4,6 +4,7 @@ const { Schema } = mongoose;
 
 const PAYMENT_REQUEST_STATUSES = ['Pending', 'Approved', 'Processed', 'Rejected', 'Query', 'Postponed'];
 const PAYMENT_PRIORITIES = ['High', 'Medium', 'Low'];
+const CREDIT_DAYS_OPTIONS = [15, 30, 45, 60];
 
 const historySchema = new Schema(
   {
@@ -64,6 +65,7 @@ const paymentRequestSchema = new Schema(
     totalOutstanding: { type: Number, default: 0, min: 0 },
     balanceAmount: { type: Number, default: 0 },
     payAgainst: { type: String, default: '', trim: true },
+    creditDays: { type: Number, enum: [...CREDIT_DAYS_OPTIONS, null], default: null },
     bankName: { type: String, default: '', trim: true },
     paymentMode: { type: String, default: '', trim: true },
     amount: { type: Number, required: true, min: 0 },
@@ -117,4 +119,10 @@ const PayflowFund = mongoose.model(
   )
 );
 
-module.exports = { PayflowPaymentRequest, PayflowFund, PAYMENT_REQUEST_STATUSES, PAYMENT_PRIORITIES };
+module.exports = {
+  PayflowPaymentRequest,
+  PayflowFund,
+  PAYMENT_REQUEST_STATUSES,
+  PAYMENT_PRIORITIES,
+  CREDIT_DAYS_OPTIONS,
+};

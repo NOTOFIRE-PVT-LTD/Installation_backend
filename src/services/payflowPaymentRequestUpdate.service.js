@@ -62,6 +62,7 @@ function buildUpdateFields(body) {
     totalOutstanding,
     balanceAmount,
     payAgainst: clean(body.payAgainst) || '',
+    creditDays: body.creditDays === '' || body.creditDays == null ? null : Number(body.creditDays),
     bankName: clean(body.bankName) || '',
     paymentMode: clean(body.paymentMode) || '',
     amount,
